@@ -1,0 +1,11 @@
+{
+  "name": "轮胎仓库进销存系统",
+  "short_name": "轮胎进销存",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f0f2f5",
+  "theme_color": "#2563eb",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

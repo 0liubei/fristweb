@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#2563eb">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<title>轮胎仓库进销存系统</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; background: #f0f2f5; color: #222; }
+  .hidden { display: none !important; }
+
+  /* 登录 */
+  #loginView { max-width: 360px; margin: 12vh auto; background: #fff; padding: 32px; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.08); }
+  #loginView h1 { font-size: 20px; text-align: center; margin-bottom: 6px; }
+  #loginView .sub { text-align: center; color: #999; font-size: 13px; margin-bottom: 24px; }
+  #loginView label { display: block; font-size: 13px; margin: 14px 0 6px; color: #555; }
+  #loginView input { width: 100%; padding: 10px 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 15px; }
+  #loginView .btn { width: 100%; margin-top: 22px; }
+  #loginError { color: #e74c3c; font-size: 13px; margin-top: 12px; text-align: center; min-height: 18px; }
+  .demo-tip { margin-top: 16px; font-size: 12px; color: #999; background:#fafafa; border-radius:8px; padding:10px; line-height:1.7; }
+
+  /* 主界面 */
+  #appView { max-width: 1080px; margin: 0 auto; padding: 20px; }
+  header { display: flex; align-items: center; justify-content: space-between; background: #fff; padding: 14px 20px; border-radius: 10px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,.04); }
+  header .title { font-size: 18px; font-weight: 700; }
+  header .user { font-size: 13px; color: #666; }
+  header .user .badge { display:inline-block; padding:2px 8px; border-radius:10px; font-size:12px; margin-left:6px; }
+  .badge.OWNER { background:#fde68a; color:#92400e; }
+  .badge.STAFF { background:#dbeafe; color:#1e40af; }
+  nav { display: flex; gap: 6px; background: #fff; padding: 8px; border-radius: 10px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,.04); overflow-x:auto; }
+  nav button { border: none; background: transparent; padding: 9px 16px; border-radius: 8px; cursor: pointer; font-size: 14px; color: #555; white-space:nowrap; }
+  nav button.active { background: #2563eb; color: #fff; }
+  nav button.logout { margin-left: auto; color: #e74c3c; }
+
+  .card { background: #fff; border-radius: 10px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,.04); margin-bottom: 16px; }
+  .card h2 { font-size: 16px; margin-bottom: 14px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; }
+  .stat { background:#fff; border-radius:10px; padding:18px; box-shadow:0 2px 8px rgba(0,0,0,.04); }
+  .stat .num { font-size: 26px; font-weight: 700; color:#2563eb; }
+  .stat .lbl { font-size: 13px; color:#888; margin-top:4px; }
+  .stat.warn .num { color:#e67e22; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #f0f0f0; }
+  th { color: #888; font-weight: 600; font-size: 13px; background:#fafafa; }
+  tr:hover td { background: #f8fafc; }
+  .low { color:#e67e22; font-weight:600; }
+  .ok { color:#16a34a; }
+
+  .btn { background:#2563eb; color:#fff; border:none; padding:9px 18px; border-radius:8px; cursor:pointer; font-size:14px; }
+  .btn:hover { background:#1d4ed8; }
+  .btn.gray { background:#9ca3af; }
+  .btn.gray:hover { background:#6b7280; }
+  .btn.small { padding:5px 12px; font-size:13px; }
+  .btn.danger { background:#ef4444; }
+  input, select { padding: 8px 10px; border:1px solid #ddd; border-radius:8px; font-size:14px; }
+  .form-row { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px; align-items:flex-end; }
+  .form-row .item { display:flex; flex-direction:column; gap:4px; }
+  .form-row label { font-size:12px; color:#888; }
+  .order-lines { margin: 12px 0; }
+  .order-line { display:flex; gap:8px; margin-bottom:8px; align-items:center; flex-wrap:wrap; }
+  .msg { font-size:13px; min-height:18px; margin-top:10px; }
+  .msg.ok { color:#16a34a; }
+  .msg.err { color:#e74c3c; }
+  .muted { color:#999; font-size:12px; }
+  .tp { position: relative; }
+  .tp-input { width: 240px; cursor: pointer; }
+  .tp-list { position: absolute; top: 100%; left: 0; z-index: 30; max-height: 240px; overflow-y: auto; background: #fff; border: 1px solid #e0e0e0; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,.1); min-width: 240px; display: none; }
+  .tp-list.open { display: block; }
+  .tp-item { padding: 8px 12px; cursor: pointer; font-size: 13px; white-space: nowrap; }
+  .tp-item:hover { background: #eef2ff; }
+
+  /* 移动端适配 */
+  @media (max-width: 768px) {
+    #appView { padding: 8px; }
+    header { padding: 10px 12px; }
+    header .title { font-size: 16px; }
+    header .user { font-size: 12px; }
+    nav { padding: 6px; gap: 4px; }
+    nav button { padding: 8px 12px; font-size: 13px; }
+    .card { padding: 12px; }
+    .card h2 { font-size: 15px; margin-bottom: 10px; }
+    input, select { font-size: 16px; padding: 8px; }
+    .btn { padding: 10px 16px; font-size: 14px; }
+    .btn.small { padding: 7px 12px; font-size: 13px; }
+    table { display: block; overflow-x: auto; white-space: nowrap; font-size: 13px; }
+    th, td { padding: 8px 6px; }
+    .order-line { flex-wrap: wrap; }
+    .tp { width: 100%; }
+    .tp-input { width: 100%; }
+    #loginView { margin: 8vh auto; padding: 24px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- 登录 -->
+<div id="loginView">
+  <h1>🛞 轮胎仓库进销存系统</h1>
+  <div class="sub">局域网 · 老板 / 员工登录</div>
+  <label>账号</label>
+  <input id="loginUser" placeholder="请输入账号" value="admin">
+  <label>密码</label>
+  <input id="loginPass" type="password" placeholder="请输入密码" value="123456">
+  <button class="btn" onclick="doLogin()">登 录</button>
+  <div id="loginError"></div>
+  <div class="demo-tip">
+    演示账号：<br>
+    老板：<b>admin</b> / 123456<br>
+    员工：<b>staff1</b> / 123456（还有 staff2）
+  </div>
+</div>
+
+<!-- 主界面 -->
+<div id="appView" class="hidden">
+  <header>
+    <div class="title">🛞 轮胎仓库进销存系统</div>
+    <div class="user" id="userInfo"></div>
+  </header>
+  <nav id="nav"></nav>
+
+  <!-- 看板 -->
+  <div id="view-dashboard" class="view">
+    <div class="cards" id="dashCards"></div>
+    <div class="card" style="margin-top:16px">
+      <h2>📊 最近卖出最多（近 30 天）</h2>
+      <div id="dashTop"></div>
+    </div>
+  </div>
+
+  <!-- 库存 -->
+  <div id="view-stock" class="view hidden">
+    <div class="card">
+      <h2>📦 实时库存 <button class="btn small" style="float:right" onclick="exportStock()">导出CSV</button></h2>
+      <div class="form-row" style="margin-top:8px">
+        <input id="stockSpecFilter" placeholder="按规格查，如 205/55R16" oninput="renderStock()">
+        <select id="stockBrandFilter" onchange="renderStock()"><option value="">全部品牌</option></select>
+        <select id="stockTierFilter" onchange="renderStock()"><option value="">全部价格档</option><option value="高档">高档</option><option value="中档">中档</option><option value="低档">低档</option></select>
+        <button class="btn small gray" onclick="document.getElementById('stockSpecFilter').value='';document.getElementById('stockBrandFilter').value='';document.getElementById('stockTierFilter').value='';renderStock();">清除</button>
+      </div>
+      <div id="stockTable"></div>
+    </div>
+    <div class="card">
+      <h2>🧾 最近销售记录（可撤回）</h2>
+      <div id="stockSalesList"></div>
+    </div>
+  </div>
+
+  <!-- 轮胎档案 -->
+  <div id="view-tires" class="view hidden">
+    <div class="card">
+      <h2>📋 轮胎档案</h2>
+      <div id="tireAddWrap" class="hidden form-row" style="margin-top:10px"></div>
+      <div class="form-row" style="margin-top:10px">
+        <select id="tireArchiveFilter" onchange="renderTires()">
+          <option value="active">未归档</option>
+          <option value="all">全部（含归档）</option>
+          <option value="archived">已归档</option>
+        </select>
+      </div>
+      <div id="tireTable"></div>
+    </div>
+  </div>
+
+  <!-- 进货 -->
+  <div id="view-purchase" class="view hidden">
+    <div class="card">
+      <h2>📥 进货入库 <button class="btn small" style="float:right" onclick="exportPurchases()">导出CSV</button></h2>
+      <div class="form-row">
+        <div class="item"><label>供应商</label><input id="pSupplier" placeholder="手动填供应商名"></div>
+      </div>
+      <div class="order-lines" id="pLines"></div>
+      <button class="btn small" onclick="addPurchaseLine()">+ 加一行</button>
+      <button class="btn" style="margin-left:8px" onclick="submitPurchase()">确认入库</button>
+      <div class="msg" id="pMsg"></div>
+    </div>
+    <div class="card">
+      <h2>📄 最近进货单</h2>
+      <div class="form-row">
+        <input type="month" id="pMonth" onchange="renderPurchase()">
+        <button class="btn small gray" onclick="document.getElementById('pMonth').value=''; renderPurchase();">全部</button>
+      </div>
+      <div id="pList"></div>
+    </div>
+  </div>
+
+  <!-- 销售 -->
+  <div id="view-sale" class="view hidden">
+    <div class="card">
+      <h2>📤 销售出库 <button class="btn small" style="float:right" onclick="exportSales()">导出CSV</button></h2>
+      <div class="order-lines" id="sLines"></div>
+      <button class="btn small" onclick="addSaleLine()">+ 加一行</button>
+      <button class="btn" style="margin-left:8px" onclick="submitSale()">确认出库</button>
+      <div class="msg" id="sMsg"></div>
+    </div>
+    <div class="card">
+      <h2>🧾 最近销售单</h2>
+      <div class="form-row">
+        <input type="month" id="sMonth" onchange="renderSale()">
+        <button class="btn small gray" onclick="document.getElementById('sMonth').value=''; renderSale();">全部</button>
+      </div>
+      <div id="sList"></div>
+    </div>
+  </div>
+
+  <!-- 统计 -->
+  <div id="view-report" class="view hidden">
+    <div class="card">
+      <h2>🏆 受欢迎度排行（近 30 天）</h2>
+      <div id="reportTable"></div>
+    </div>
+  </div>
+
+  <!-- 同行调货 -->
+  <div id="view-partner" class="view hidden">
+    <div class="card">
+      <h2>🤝 同行欠款一览 <button class="btn small" style="float:right" onclick="exportPartners()">导出CSV</button></h2>
+      <div class="form-row" style="margin-top:10px">
+        <input id="npName" placeholder="同行名称（如 老张轮胎店）">
+        <input id="npPhone" placeholder="电话">
+        <button class="btn small" onclick="addPartner()">新增同行</button>
+      </div>
+      <div id="partnerList"></div>
+    </div>
+    <div class="card">
+      <h2>📤 录调货（调货价默认=成本价，可改）</h2>
+      <div class="form-row">
+        <div class="item"><label>同行</label><select id="tPartner"></select></div>
+      </div>
+      <div class="order-lines" id="tLines"></div>
+      <button class="btn small" onclick="addTransferLine()">+ 加一行</button>
+      <button class="btn" style="margin-left:8px" onclick="submitTransfer()">确认调货</button>
+      <div class="msg" id="tMsg"></div>
+    </div>
+    <div class="card">
+      <h2>💰 还款</h2>
+      <div class="form-row">
+        <div class="item"><label>同行</label><select id="sPartner"></select></div>
+        <div class="item"><label>还款金额(元)</label><input id="sAmount" type="number" step="0.01"></div>
+        <button class="btn small" onclick="submitSettle()">确认还款</button>
+      </div>
+      <div class="msg" id="sMsg2"></div>
+    </div>
+    <div class="card">
+      <h2>📄 调货记录</h2>
+      <div class="form-row">
+        <input type="month" id="tMonth" onchange="renderPartner()">
+        <button class="btn small gray" onclick="document.getElementById('tMonth').value=''; renderPartner();">全部</button>
+      </div>
+      <div id="tList"></div>
+    </div>
+  </div>
+
+  <!-- 单号查询 -->
+  <div id="view-query" class="view hidden">
+    <div class="card">
+      <h2>🔍 单号查询</h2>
+      <div class="form-row">
+        <input id="qOrderNo" placeholder="输入单号，如 SO-20261222-01" style="width:280px">
+        <button class="btn" onclick="doQuery()">查询</button>
+      </div>
+      <div class="msg" id="qMsg"></div>
+      <div id="queryResult"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 编辑轮胎弹窗 -->
+<div id="editModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);align-items:center;justify-content:center;z-index:10">
+  <div style="background:#fff;border-radius:12px;padding:24px;width:420px;max-width:92vw">
+    <h3 style="margin-bottom:14px">编辑轮胎 <span id="editSku" class="muted"></span></h3>
+    <div class="form-row">
+      <div class="item"><label>品牌</label><input id="etBrand"></div>
+      <div class="item"><label>花纹</label><input id="etSeries"></div>
+    </div>
+    <div class="form-row">
+      <div class="item"><label>成本(均)</label><input id="etCost" type="number"></div>
+      <div class="item"><label>售价</label><input id="etPrice" type="number"></div>
+    </div>
+    <div class="form-row">
+      <div class="item" style="flex:1"><label>规格（只读，随 SKU 变化）</label><input id="etSpec" readonly style="background:#f5f5f5;color:#888"></div>
+    </div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px">
+      <button class="btn gray" onclick="closeEdit()">取消</button>
+      <button class="btn" onclick="saveEdit()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 售卖弹窗 -->
+<div id="saleModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);align-items:center;justify-content:center;z-index:10">
+  <div style="background:#fff;border-radius:12px;padding:24px;width:380px;max-width:92vw">
+    <h3 style="margin-bottom:14px">🛒 售卖轮胎</h3>
+    <div id="saleModalInfo" style="font-size:15px;margin-bottom:14px;line-height:1.7"></div>
+    <div class="form-row">
+      <div class="item"><label>售价(元)</label><input id="smPrice" type="number" step="0.01"></div>
+      <div class="item"><label>数量</label><input id="smQty" type="number" value="1" min="1"></div>
+    </div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px">
+      <button class="btn gray" onclick="closeQuickSale()">取消</button>
+      <button class="btn" onclick="confirmQuickSale()">确认卖出</button>
+    </div>
+    <div class="msg" id="smMsg"></div>
+  </div>
+</div>
+
+<!-- 编辑同行弹窗 -->
+<div id="partnerModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);align-items:center;justify-content:center;z-index:10">
+  <div style="background:#fff;border-radius:12px;padding:24px;width:360px;max-width:92vw">
+    <h3 style="margin-bottom:14px">编辑同行</h3>
+    <div class="form-row">
+      <div class="item"><label>同行名称</label><input id="epName"></div>
+    </div>
+    <div class="form-row">
+      <div class="item"><label>电话</label><input id="epPhone"></div>
+    </div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px">
+      <button class="btn gray" onclick="closePartnerEdit()">取消</button>
+      <button class="btn" onclick="savePartnerEdit()">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let TOKEN = localStorage.getItem('token') || '';
+let USER = null;
+let TIRES = [];
+let PARTNERS = [];
+
+function api(path, opts) {
+  opts = opts || {};
+  opts.headers = Object.assign({}, opts.headers || {});
+  if (TOKEN) opts.headers['Authorization'] = 'Bearer ' + TOKEN;
+  if (opts.body) { opts.headers['Content-Type'] = 'application/json'; }
+  return fetch(path, opts).then(async r => {
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || ('请求失败 ' + r.status));
+    return d;
+  });
+}
+
+// ---------- 登录 ----------
+async function doLogin() {
+  const u = document.getElementById('loginUser').value.trim();
+  const p = document.getElementById('loginPass').value;
+  document.getElementById('loginError').textContent = '';
+  try {
+    const d = await api('/api/login', { method: 'POST', body: JSON.stringify({ username: u, password: p }) });
+    TOKEN = d.token; USER = d.user;
+    localStorage.setItem('token', TOKEN);
+    enterApp();
+  } catch (e) {
+    document.getElementById('loginError').textContent = e.message;
+  }
+}
+
+function logout() {
+  api('/api/logout', { method: 'POST' }).catch(() => {});
+  TOKEN = ''; USER = null; localStorage.removeItem('token');
+  document.getElementById('appView').classList.add('hidden');
+  document.getElementById('loginView').classList.remove('hidden');
+}
+
+// ---------- 主界面 ----------
+function enterApp() {
+  document.getElementById('loginView').classList.add('hidden');
+  document.getElementById('appView').classList.remove('hidden');
+  const roleLabel = USER.role === 'OWNER' ? '老板' : '员工';
+  document.getElementById('userInfo').innerHTML = USER.real_name + '（' + roleLabel + '）' + '<span class="badge ' + USER.role + '">' + USER.role + '</span>';
+  buildNav();
+  showView('dashboard');
+}
+
+function isOwner() { return USER && USER.role === 'OWNER'; }
+
+function buildNav() {
+  const nav = document.getElementById('nav');
+  const items = [
+    ['dashboard', '📊 看板'],
+    ['stock', '📦 库存'],
+    ['purchase', '📥 进货'],
+    ['sale', '📤 销售'],
+    ['report', '🏆 统计'],
+    ['query', '🔍 查询'],
+  ];
+  if (isOwner()) {
+    items.splice(2, 0, ['tires', '📋 轮胎档案']);
+    items.push(['partner', '🤝 调货']);
+  }
+  nav.innerHTML = items.map(([k, label]) => `<button data-v="${k}" onclick="showView('${k}')">${label}</button>`).join('') +
+    `<button class="logout" onclick="logout()">退出登录</button>`;
+}
+
+function showView(key) {
+  document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));
+  document.getElementById('view-' + key).classList.remove('hidden');
+  document.querySelectorAll('nav button[data-v]').forEach(b => b.classList.toggle('active', b.dataset.v === key));
+  if (key === 'dashboard') renderDashboard();
+  if (key === 'stock') renderStock();
+  if (key === 'tires') renderTires();
+  if (key === 'purchase') renderPurchase();
+  if (key === 'sale') renderSale();
+  if (key === 'report') renderReport();
+  if (key === 'partner') renderPartner();
+}
+
+// ---------- 看板 ----------
+async function renderDashboard() {
+  try {
+    const s = await api('/api/report/summary');
+    const cards = [
+      ['轮胎种类', s.tireCount, ''],
+      ['总库存(条)', s.stockCount, ''],
+      ['低库存款', s.lowCount, 'warn'],
+    ];
+    if (isOwner()) cards.push(['累计毛利(元)', '¥' + (s.totalProfit || 0).toFixed(2), '']);
+    document.getElementById('dashCards').innerHTML = cards.map(c => `<div class="stat ${c[2]}"><div class="num">${c[1]}</div><div class="lbl">${c[0]}</div></div>`).join('');
+    const rank = await api('/api/report/sales-rank');
+    const top = rank.slice(0, 5);
+    document.getElementById('dashTop').innerHTML = top.length ? renderRankTable(top) : '<div class="muted">暂无销售数据</div>';
+  } catch (e) { document.getElementById('dashCards').innerHTML = '<div class="muted">加载失败：' + e.message + '</div>'; }
+}
+
+// ---------- 库存 ----------
+async function renderStock() {
+  try {
+    TIRES = await api('/api/tires');
+    const rows = await api('/api/stock');
+    rows.sort((a, b) => (a.brand || '').localeCompare(b.brand || '', 'zh'));
+    const brandSel = document.getElementById('stockBrandFilter');
+    const curBrand = brandSel.value;
+    const brands = [...new Set(rows.map(r => r.brand))].filter(Boolean).sort((a, b) => a.localeCompare(b, 'zh'));
+    brandSel.innerHTML = '<option value="">全部品牌</option>' + brands.map(b => `<option value="${b}">${b}</option>`).join('');
+    brandSel.value = curBrand;
+    const specFilter = (document.getElementById('stockSpecFilter').value || '').trim().toUpperCase();
+    const brandFilter = brandSel.value;
+    const tierFilter = document.getElementById('stockTierFilter').value;
+    let filtered = rows;
+    if (specFilter) filtered = filtered.filter(r => (r.spec || '').split(/\s+/)[0].toUpperCase().includes(specFilter));
+    if (brandFilter) filtered = filtered.filter(r => r.brand === brandFilter);
+    if (tierFilter) filtered = filtered.filter(r => brandTier(r.brand) === tierFilter);
+    const info = pageSlice(filtered, 'stock');
+    const html = filtered.length === 0
+      ? '<div class="muted">没有匹配的库存记录</div>'
+      : `<table><thead><tr><th>规格</th><th>品牌</th><th>价格档</th><th>花纹</th><th>库存</th><th>预警线</th><th>状态</th><th>操作</th></tr></thead><tbody>` +
+        info.data.map(r => {
+          const low = r.quantity <= r.min_stock;
+          const st = low ? `<span class="low">⚠ 需补货</span>` : `<span class="ok">✓ 充足</span>`;
+          const sellBtn = r.quantity > 0 ? `<button class="btn small" onclick="openQuickSale('${r.tire_sku}')">售卖</button>` : '<span class="muted">无货</span>';
+          return `<tr><td>${specShort(r.spec, r.variant)}</td><td>${r.brand}</td><td>${brandTier(r.brand)}</td><td>${r.series || ''}</td><td class="${low ? 'low' : ''}">${r.quantity}</td><td>${r.min_stock}</td><td>${st}</td><td>${sellBtn}</td></tr>`;
+        }).join('') + '</tbody></table>' + pagerHtml(info, 'stock');
+    document.getElementById('stockTable').innerHTML = html;
+    renderStockSales();
+  } catch (e) { document.getElementById('stockTable').innerHTML = '<div class="muted">' + e.message + '</div>'; }
+}
+
+async function renderStockSales() {
+  try {
+    const rows = await api('/api/sales');
+    const info = pageSlice(rows, 'stockSales');
+    document.getElementById('stockSalesList').innerHTML = rows.length ? `<table><thead><tr><th>单号</th><th>时间</th>${isOwner() ? '<th>金额</th>' : ''}<th>状态</th><th>操作</th></tr></thead><tbody>` +
+      info.data.map(r => `<tr><td>${r.order_no}</td><td>${r.sale_time.slice(0,16).replace('T',' ')}</td>${isOwner() ? `<td>¥${r.total_amount.toFixed(2)}</td>` : ''}<td>${r.status === 'CONFIRMED' ? '<span class="ok">正常</span>' : '<span class="muted">已撤回</span>'}</td><td>${r.status === 'CONFIRMED' ? `<button class="btn small danger" onclick="voidSale(${r.id})">撤回</button>` : ''}</td></tr>`).join('') + '</tbody></table>' + pagerHtml(info, 'stockSales') : '<div class="muted">暂无销售记录</div>';
+  } catch (e) { document.getElementById('stockSalesList').innerHTML = '<div class="muted">' + e.message + '</div>'; }
+}
+
+let SALE_SKU = null;
+function openQuickSale(sku) {
+  const t = TIRES.find(x => x.sku === sku);
+  if (!t) return;
+  SALE_SKU = sku;
+  document.getElementById('saleModalInfo').innerHTML = `<b>${t.brand}</b> · ${specShort(t.spec, t.variant)}（库存 ${t.stock_qty}）`;
+  document.getElementById('smPrice').value = t.sale_price ?? '';
+  document.getElementById('smQty').value = 1;
+  const m = document.getElementById('smMsg');
+  m.textContent = ''; m.className = 'msg';
+  document.getElementById('saleModal').style.display = 'flex';
+}
+function closeQuickSale() { document.getElementById('saleModal').style.display = 'none'; }
+async function confirmQuickSale() {
+  const msg = document.getElementById('smMsg');
+  const qty = parseInt(document.getElementById('smQty').value, 10);
+  const unit_price = parseFloat(document.getElementById('smPrice').value);
+  if (!qty || qty <= 0) { msg.textContent = '数量必须大于 0'; msg.className = 'msg err'; return; }
+  try {
+    const r = await api('/api/sales', { method: 'POST', body: JSON.stringify({ items: [{ sku: SALE_SKU, quantity: qty, unit_price: unit_price || 0 }] }) });
+    msg.textContent = '✅ 已卖出 ' + r.orderNo;
+    msg.className = 'msg ok';
+    setTimeout(() => { closeQuickSale(); renderStock(); }, 700);
+  } catch (e) { msg.textContent = e.message; msg.className = 'msg err'; }
+}
+
+function variantName(v) {
+  if (v === '00') return '标准版';
+  if (v === '01') return '静音棉';
+  if (v === '02') return '二手款';
+  if (v === '03') return '防爆款';
+  return v || '';
+}
+function specShort(spec, variant) {
+  return (spec || '').split(/\s+/)[0] + '-' + (variant || '00');
+}
+function brandTier(brand) {
+  const high = ['米其林', '马牌', '普利司通', '邓禄普', '倍耐力'];
+  const low = ['朝阳', '玲珑'];
+  if (high.includes(brand)) return '高档';
+  if (low.includes(brand)) return '低档';
+  return '中档';
+}
+
+// ---------- 分页 ----------
+const PAGE = { stock: 1, tires: 1, purchase: 1, sale: 1, stockSales: 1 };
+const PAGE_SIZE = 12;
+function pageSlice(arr, key) {
+  const total = arr.length;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const page = Math.min(PAGE[key] || 1, pages);
+  const start = (page - 1) * PAGE_SIZE;
+  return { page, data: arr.slice(start, start + PAGE_SIZE), total, pages };
+}
+function pagerHtml(info, key) {
+  if (info.total <= PAGE_SIZE) return '';
+  const prev = info.page > 1 ? `<button class="btn small" onclick="goPage('${key}', ${info.page - 1})">‹ 上一页</button>` : '<span class="muted" style="font-size:13px">‹ 上一页</span>';
+  const next = info.page < info.pages ? `<button class="btn small" onclick="goPage('${key}', ${info.page + 1})">下一页 ›</button>` : '<span class="muted" style="font-size:13px">下一页 ›</span>';
+  return `<div style="margin-top:12px;display:flex;gap:10px;align-items:center;justify-content:center;color:#888;font-size:13px">${prev} <span>第 ${info.page} / ${info.pages} 页 · 共 ${info.total} 项</span> ${next}</div>`;
+}
+function goPage(key, p) {
+  PAGE[key] = p;
+  if (key === 'stock') renderStock();
+  else if (key === 'tires') renderTires();
+  else if (key === 'purchase') renderPurchase();
+  else if (key === 'sale') renderSale();
+  else if (key === 'stockSales') renderStockSales();
+}
+
+// ---------- 轮胎档案 ----------
+async function renderTires() {
+  try {
+    TIRES = await api('/api/tires');
+    TIRES.sort((a, b) => (a.brand || '').localeCompare(b.brand || '', 'zh'));
+    const filter = document.getElementById('tireArchiveFilter').value;
+    let list = TIRES;
+    if (filter === 'active') list = TIRES.filter(t => !t.archived);
+    else if (filter === 'archived') list = TIRES.filter(t => t.archived);
+    const info = pageSlice(list, 'tires');
+    const showCost = isOwner();
+    const head = ['SKU', '品牌', '花纹', '规格', '年份', showCost ? '成本(均)' : '', '售价', '状态'];
+    if (isOwner()) head.push('操作');
+    const html = `<table><thead><tr>` + head.map(h => `<th>${h}</th>`).join('') + `</tr></thead><tbody>` +
+      info.data.map(t => {
+        const inactive = !t.is_active;
+        const outOfStock = t.is_active && !(t.stock_qty > 0);
+        const statusText = t.archived ? '<span class="muted">已归档</span>' : (inactive ? '<span class="muted">已停用</span>' : (outOfStock ? '<span class="low">缺货</span>' : '<span class="ok">在售</span>'));
+        const cells = [t.sku, t.brand, t.series || '', specShort(t.spec, t.variant), (t.prod_year ? t.prod_year + '年' : '')];
+        if (showCost) cells.push(t.cost_price.toFixed(2));
+        cells.push(t.sale_price);
+        cells.push(statusText);
+        if (isOwner()) {
+          cells.push(`<button class="btn small" onclick="openEdit('${t.sku}')">编辑</button> <button class="btn small gray" onclick="toggleTire('${t.sku}')">${t.is_active ? '停用' : '启用'}</button> <button class="btn small" onclick="archiveTire('${t.sku}')">${t.archived ? '取消归档' : '归档'}</button> <button class="btn small danger" onclick="deleteTire('${t.sku}')">删除</button>`);
+        }
+        const rowStyle = (inactive || t.archived) ? ' style="color:#b3b3b3"' : '';
+        return `<tr${rowStyle}>` + cells.map(c => `<td>${c}</td>`).join('') + `</tr>`;
+      }).join('') + '</tbody></table>' + pagerHtml(info, 'tires');
+    document.getElementById('tireTable').innerHTML = html;
+    if (isOwner()) {
+      document.getElementById('tireAddWrap').classList.remove('hidden');
+      document.getElementById('tireAddWrap').innerHTML = `
+        <input id="ntBrand" placeholder="品牌（如 米其林）">
+        <input id="ntBrandCode" placeholder="品牌拼音码（如 MQL）">
+        <input id="ntSpec" placeholder="规格，如 205/55R16">
+        <input id="ntProdYear" placeholder="出厂年份，如 26">
+        <select id="ntVariant"><option value="00">00 标准版</option><option value="01">01 静音棉</option><option value="02">02 二手款</option><option value="03">03 防爆款</option></select>
+        <input id="ntCost" placeholder="成本" type="number">
+        <input id="ntPrice" placeholder="售价" type="number">
+        <button class="btn small" onclick="addTire()">新增轮胎</button>`;
+    } else {
+      document.getElementById('tireAddWrap').classList.add('hidden');
+    }
+  } catch (e) { document.getElementById('tireTable').innerHTML = '<div class="muted">' + e.message + '</div>'; }
+}
+
+async function addTire() {
+  const g = id => document.getElementById(id).value.trim();
+  const body = { brand: g('ntBrand'), brand_code: g('ntBrandCode'), spec: g('ntSpec'), variant: g('ntVariant'), prod_year: g('ntProdYear'), cost_price: parseFloat(g('ntCost')) || 0, sale_price: parseFloat(g('ntPrice')) || 0 };
+  if (!body.brand || !body.brand_code || !body.spec) { alert('品牌、品牌拼音码、规格必填'); return; }
+  try { const r = await api('/api/tires', { method: 'POST', body: JSON.stringify(body) }); alert('新增成功，SKU：' + r.sku); renderTires(); }
+  catch (e) { alert(e.message); }
+}
+
+let EDIT_SKU = null;
+function openEdit(sku) {
+  const t = TIRES.find(x => x.sku === sku);
+  if (!t) return;
+  EDIT_SKU = sku;
+  document.getElementById('editSku').textContent = sku;
+  document.getElementById('etBrand').value = t.brand || '';
+  document.getElementById('etSeries').value = t.series || '';
+  const specMain = (t.spec || '').split(/\s+/)[0];
+  document.getElementById('etSpec').value = `${specMain}-${t.variant || '00'}`;
+  document.getElementById('etCost').value = (t.cost_price != null) ? t.cost_price.toFixed(2) : '';
+  document.getElementById('etPrice').value = t.sale_price ?? '';
+  document.getElementById('editModal').style.display = 'flex';
+}
+function closeEdit() { document.getElementById('editModal').style.display = 'none'; }
+async function saveEdit() {
+  const g = id => document.getElementById(id).value.trim();
+  const body = { brand: g('etBrand'), series: g('etSeries'), cost_price: parseFloat(g('etCost')) || 0, sale_price: parseFloat(g('etPrice')) || 0 };
+  try {
+    await api('/api/tires/' + encodeURIComponent(EDIT_SKU), { method: 'PUT', body: JSON.stringify(body) });
+    closeEdit(); renderTires();
+  } catch (e) { alert(e.message); }
+}
+async function toggleTire(sku) {
+  try { await api('/api/tires/' + encodeURIComponent(sku) + '/toggle', { method: 'POST' }); renderTires(); }
+  catch (e) { alert(e.message); }
+}
+async function deleteTire(sku) {
+  if (!confirm('确定删除该轮胎？' + sku)) return;
+  try { await api('/api/tires/' + encodeURIComponent(sku), { method: 'DELETE' }); renderTires(); }
+  catch (e) { alert(e.message); }
+}
+async function archiveTire(sku) {
+  const t = TIRES.find(x => x.sku === sku);
+  if (t && !t.archived && (t.stock_qty > 0)) {
+    if (!confirm('该轮胎还有库存 ' + t.stock_qty + ' 条，归档后库存页和统计将不再显示它。确定归档吗？')) return;
+  }
+  try { await api('/api/tires/' + encodeURIComponent(sku) + '/archive', { method: 'POST' }); renderTires(); }
+  catch (e) { alert(e.message); }
+}
+
+// ---------- 进货 ----------
+async function renderPurchase() {
+  try {
+    TIRES = await api('/api/tires');
+    if (!document.getElementById('pLines').children.length) addPurchaseLine();
+    const month = document.getElementById('pMonth').value;
+    const rows = await api('/api/purchases' + (month ? '?month=' + month : ''));
+    const info = pageSlice(rows, 'purchase');
+    document.getElementById('pList').innerHTML = rows.length ? `<table><thead><tr><th>单号</th><th>日期</th>${isOwner() ? '<th>总成本</th>' : ''}<th>状态</th><th>操作</th></tr></thead><tbody>` +
+      info.data.map(r => `<tr><td>${r.order_no}</td><td>${r.order_date.slice(0,10)}</td>${isOwner() ? `<td>¥${r.total_cost.toFixed(2)}</td>` : ''}<td>${r.status === 'CONFIRMED' ? '<span class="ok">正常</span>' : '<span class="muted">已作废</span>'}</td><td>${r.status === 'CONFIRMED' ? `<button class="btn small danger" onclick="voidPurchase(${r.id})">作废</button>` : ''}</td></tr>`).join('') + '</tbody></table>' + pagerHtml(info, 'purchase') : '<div class="muted">暂无进货单</div>';
+  } catch (e) { document.getElementById('pList').innerHTML = '<div class="muted">' + e.message + '</div>'; }
+}
+
+function tirePickerHtml() {
+  const items = TIRES.filter(t => t.is_active && !t.archived).map(t => {
+    const cost = (t.cost_price != null) ? Number(t.cost_price).toFixed(2) : '';
+    const price = (t.sale_price != null) ? Number(t.sale_price).toFixed(2) : '';
+    const label = `${t.brand} ${specShort(t.spec, t.variant)}${t.series ? ' ' + t.series : ''}`;
+    return `<div class="tp-item" data-sku="${t.sku}" data-cost="${cost}" data-price="${price}">${label}</div>`;
+  }).join('');
+  return `<div class="tp"><input class="tp-input" placeholder="选择轮胎" readonly autocomplete="off"><div class="tp-list">${items}</div></div>`;
+}
+
+function addPurchaseLine() {
+  const div = document.createElement('div');
+  div.className = 'order-line';
+  div.innerHTML = `${tirePickerHtml()}<input class="qty" type="number" placeholder="数量" value="1" min="1"><input class="cost" type="number" placeholder="进价" step="0.01"><button class="btn danger small" onclick="this.parentNode.remove()">删</button>`;
+  document.getElementById('pLines').appendChild(div);
+}
+
+async function submitPurchase() {
+  const msg = document.getElementById('pMsg');
+  msg.textContent = ''; msg.className = 'msg';
+  const items = [];
+  document.querySelectorAll('#pLines .order-line').forEach(el => {
+    const sku = el.querySelector('.tp-input').dataset.sku;
+    const quantity = parseInt(el.querySelector('.qty').value, 10);
+    const unit_cost = parseFloat(el.querySelector('.cost').value);
+    if (sku && quantity > 0) items.push({ sku, quantity, unit_cost: unit_cost || 0 });
+  });
+  if (!items.length) { msg.textContent = '请填写至少一行进货明细'; msg.className = 'msg err'; return; }
+  try {
+    const r = await api('/api/purchases', { method: 'POST', body: JSON.stringify({ supplier_name: document.getElementById('pSupplier').value.trim(), items }) });
+    msg.textContent = '✅ 入库成功 ' + r.orderNo + (isOwner() ? '，总成本 ¥' + r.totalCost.toFixed(2) : '');
+    msg.className = 'msg ok';
+    document.getElementById('pLines').innerHTML = ''; addPurchaseLine();
+    renderPurchase();
+  } catch (e) { msg.textContent = e.message; msg.className = 'msg err'; }
+}
+
+// ---------- 销售 ----------
+async function renderSale() {
+  try {
+    TIRES = await api('/api/tires');
+    document.getElementById('sLines').innerHTML = ''; addSaleLine();
+    const month = document.getElementById('sMonth').value;
+    const rows = await api('/api/sales' + (month ? '?month=' + month : ''));
+    const info = pageSlice(rows, 'sale');
+    document.getElementById('sList').innerHTML = rows.length ? `<table><thead><tr><th>单号</th><th>时间</th>${isOwner() ? '<th>金额</th><th>毛利</th>' : ''}<th>状态</th><th>操作</th></tr></thead><tbody>` +
+      info.data.map(r => `<tr><td>${r.order_no}</td><td>${r.sale_time.slice(0,16).replace('T',' ')}</td>${isOwner() ? `<td>¥${r.total_amount.toFixed(2)}</td><td>¥${r.gross_profit.toFixed(2)}</td>` : ''}<td>${r.status === 'CONFIRMED' ? '<span class="ok">正常</span>' : '<span class="muted">已撤回</span>'}</td><td>${r.status === 'CONFIRMED' ? `<button class="btn small danger" onclick="voidSale(${r.id})">撤回</button>` : ''}</td></tr>`).join('') + '</tbody></table>' + pagerHtml(info, 'sale') : '<div class="muted">暂无销售单</div>';
+  } catch (e) { document.getElementById('sList').innerHTML = '<div class="muted">' + e.message + '</div>'; }
+}
+
+function addSaleLine() {
+  const div = document.createElement('div');
+  div.className = 'order-line';
+  div.innerHTML = `${tirePickerHtml()}<input class="qty" type="number" placeholder="数量" value="1" min="1"><input class="price" type="number" placeholder="售价" step="0.01"><button class="btn danger small" onclick="this.parentNode.remove()">删</button>`;
+  document.getElementById('sLines').appendChild(div);
+}
+
+async function submitSale() {
+  const msg = document.getElementById('sMsg');
+  msg.textContent = ''; msg.className = 'msg';
+  const items = [];
+  document.querySelectorAll('#sLines .order-line').forEach(el => {
+    const sku = el.querySelector('.tp-input').dataset.sku;
+    const quantity = parseInt(el.querySelector('.qty').value, 10);
+    const unit_price = parseFloat(el.querySelector('.price').value);
+    if (sku && quantity > 0) items.push({ sku, quantity, unit_price: unit_price || 0 });
+  });
+  if (!items.length) { msg.textContent = '请填写至少一行销售明细'; msg.className = 'msg err'; return; }
+  try {
+    const r = await api('/api/sales', { method: 'POST', body: JSON.stringify({ items }) });
+    msg.textContent = '✅ 出库成功 ' + r.orderNo + (isOwner() ? `，金额 ¥${r.totalAmount.toFixed(2)}，毛利 ¥${r.grossProfit.toFixed(2)}` : '');
+    msg.className = 'msg ok';
+    document.getElementById('sLines').innerHTML = ''; addSaleLine();
+    renderSale();
+  } catch (e) { msg.textContent = e.message; msg.className = 'msg err'; }
+}
+
+async function voidPurchase(id) {
+  if (!confirm('确定作废该进货单？作废后会扣回相应库存')) return;
+  try { await api('/api/purchases/' + id + '/void', { method: 'POST' }); renderPurchase(); }
+  catch (e) { alert(e.message); }
+}
+async function voidSale(id) {
+  if (!confirm('确定撤回该笔销售？撤回后库存会自动加回')) return;
+  try { await api('/api/sales/' + id + '/void', { method: 'POST' }); renderStock(); renderSale(); }
+  catch (e) { alert(e.message); }
+}
+
+// ---------- 统计 ----------
+async function renderReport() {
+  try {
+    const rows = await api('/api/report/sales-rank');
+    document.getElementById('reportTable').innerHTML = rows.length ? renderRankTable(rows) : '<div class="muted">暂无销售数据</div>';
+  } catch (e) { document.getElementById('reportTable').innerHTML = '<div class="muted">' + e.message + '</div>'; }
+}
+
+function renderRankTable(rows) {
+  const head = ['排名', '规格', '品牌', '销量(条)'];
+  if (isOwner()) head.push('销售额(¥)', '毛利(¥)');
+  return `<table><thead><tr>` + head.map(h => `<th>${h}</th>`).join('') + `</tr></thead><tbody>` +
+    rows.map(r => `<tr><td>${r.rank}</td><td>${(r.spec || '').split(/\s+/)[0]}</td><td>${r.brand}</td><td>${r.soldQty}</td>` + (isOwner() ? `<td>¥${r.revenue.toFixed(2)}</td><td>¥${r.grossProfit.toFixed(2)}</td>` : '') + `</tr>`).join('') + '</tbody></table>';
+}
+
+// ---------- 同行调货 ----------
+async function renderPartner() {
+  try {
+    TIRES = await api('/api/tires');
+    const partners = await api('/api/partners');
+    PARTNERS = partners;
+    document.getElementById('partnerList').innerHTML = partners.length ? `<table><thead><tr><th>同行</th><th>电话</th><th>累计调货(¥)</th><th>已还(¥)</th><th>欠款(¥)</th><th>操作</th></tr></thead><tbody>` +
+      partners.map(p => `<tr><td>${p.name}</td><td>${p.phone || ''}</td><td>¥${p.owed.toFixed(2)}</td><td>¥${p.paid.toFixed(2)}</td><td class="${p.balance > 0 ? 'low' : ''}">¥${p.balance.toFixed(2)}</td><td><button class="btn small" onclick="openPartnerEdit(${p.id})">编辑</button> <button class="btn small danger" onclick="deletePartner(${p.id})">删除</button> <button class="btn small" onclick="exportPartnerStatement(${p.id})">对账单</button></td></tr>`).join('') + '</tbody></table>' : '<div class="muted">暂无同行，请先新增</div>';
+    const opts = partners.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+    document.getElementById('tPartner').innerHTML = opts;
+    document.getElementById('sPartner').innerHTML = opts;
+    document.getElementById('tLines').innerHTML = ''; addTransferLine();
+    const month = document.getElementById('tMonth').value;
+    const transfers = await api('/api/transfers' + (month ? '?month=' + month : ''));
+    document.getElementById('tList').innerHTML = transfers.length ? `<table><thead><tr><th>单号</th><th>时间</th><th>同行</th><th>调货金额</th><th>状态</th><th>操作</th></tr></thead><tbody>` +
+      transfers.map(t => `<tr><td>${t.order_no}</td><td>${t.transfer_time.slice(0,16).replace('T',' ')}</td><td>${t.partner_name || ''}</td><td>¥${t.total_amount.toFixed(2)}</td><td>${t.status === 'CONFIRMED' ? '<span class="ok">正常</span>' : '<span class="muted">已撤回</span>'}</td><td>${t.status === 'CONFIRMED' ? `<button class="btn small danger" onclick="voidTransfer(${t.id})">撤回</button>` : ''}</td></tr>`).join('') + '</tbody></table>' : '<div class="muted">暂无调货记录</div>';
+  } catch (e) { document.getElementById('partnerList').innerHTML = '<div class="muted">' + e.message + '</div>'; }
+}
+
+async function addPartner() {
+  const name = document.getElementById('npName').value.trim();
+  const phone = document.getElementById('npPhone').value.trim();
+  if (!name) { alert('同行名称必填'); return; }
+  try {
+    await api('/api/partners', { method: 'POST', body: JSON.stringify({ name, phone }) });
+    document.getElementById('npName').value = ''; document.getElementById('npPhone').value = '';
+    renderPartner();
+  } catch (e) { alert(e.message); }
+}
+
+function addTransferLine() {
+  const div = document.createElement('div');
+  div.className = 'order-line';
+  div.innerHTML = `${tirePickerHtml()}<input class="qty" type="number" placeholder="数量" value="1" min="1"><input class="price" type="number" placeholder="调货价" step="0.01"><button class="btn danger small" onclick="this.parentNode.remove()">删</button>`;
+  document.getElementById('tLines').appendChild(div);
+}
+
+async function submitTransfer() {
+  const msg = document.getElementById('tMsg');
+  msg.textContent = ''; msg.className = 'msg';
+  const partner_id = parseInt(document.getElementById('tPartner').value, 10);
+  const items = [];
+  document.querySelectorAll('#tLines .order-line').forEach(el => {
+    const sku = el.querySelector('.tp-input').dataset.sku;
+    const quantity = parseInt(el.querySelector('.qty').value, 10);
+    const unit_price = parseFloat(el.querySelector('.price').value);
+    if (sku && quantity > 0) items.push({ sku, quantity, unit_price: unit_price || 0 });
+  });
+  if (!partner_id) { msg.textContent = '请先新增并选择同行'; msg.className = 'msg err'; return; }
+  if (!items.length) { msg.textContent = '请填写至少一行调货明细'; msg.className = 'msg err'; return; }
+  try {
+    const r = await api('/api/transfers', { method: 'POST', body: JSON.stringify({ partner_id, items }) });
+    msg.textContent = '✅ 调货成功 ' + r.orderNo + '，应收 ¥' + r.totalAmount.toFixed(2);
+    msg.className = 'msg ok';
+    document.getElementById('tLines').innerHTML = ''; addTransferLine();
+    renderPartner();
+  } catch (e) { msg.textContent = e.message; msg.className = 'msg err'; }
+}
+
+async function submitSettle() {
+  const msg = document.getElementById('sMsg2');
+  msg.textContent = ''; msg.className = 'msg';
+  const partner_id = parseInt(document.getElementById('sPartner').value, 10);
+  const amount = parseFloat(document.getElementById('sAmount').value);
+  if (!partner_id || !amount || amount <= 0) { msg.textContent = '请选择同行并填写金额'; msg.className = 'msg err'; return; }
+  try {
+    await api('/api/settlements', { method: 'POST', body: JSON.stringify({ partner_id, amount }) });
+    msg.textContent = '✅ 还款已记录';
+    msg.className = 'msg ok';
+    document.getElementById('sAmount').value = '';
+    renderPartner();
+  } catch (e) { msg.textContent = e.message; msg.className = 'msg err'; }
+}
+
+async function voidTransfer(id) {
+  if (!confirm('确定撤回该笔调货？撤回后库存会加回、同行欠款会减少')) return;
+  try { await api('/api/transfers/' + id + '/void', { method: 'POST' }); renderPartner(); }
+  catch (e) { alert(e.message); }
+}
+
+document.addEventListener('click', function(e) {
+  const input = e.target.closest('.tp-input');
+  const item = e.target.closest('.tp-item');
+  if (input) {
+    const list = input.closest('.tp').querySelector('.tp-list');
+    const wasOpen = list.classList.contains('open');
+    document.querySelectorAll('.tp-list.open').forEach(l => l.classList.remove('open'));
+    if (!wasOpen) list.classList.add('open');
+    return;
+  }
+  if (item) {
+    const tp = item.closest('.tp');
+    const inp = tp.querySelector('.tp-input');
+    inp.value = item.textContent;
+    inp.dataset.sku = item.dataset.sku;
+    inp.dataset.cost = item.dataset.cost;
+    inp.dataset.price = item.dataset.price;
+    tp.querySelector('.tp-list').classList.remove('open');
+    const line = item.closest('.order-line');
+    const container = line.parentNode.id;
+    const priceInput = line.querySelector('.price');
+    if (container === 'sLines' && priceInput) priceInput.value = item.dataset.price;
+    else if (container === 'tLines' && priceInput) priceInput.value = item.dataset.cost;
+    return;
+  }
+  document.querySelectorAll('.tp-list.open').forEach(l => l.classList.remove('open'));
+});
+
+// ---------- 单号查询 ----------
+async function doQuery() {
+  const orderNo = document.getElementById('qOrderNo').value.trim();
+  const msg = document.getElementById('qMsg');
+  const result = document.getElementById('queryResult');
+  if (!orderNo) { msg.textContent = '请输入单号'; msg.className = 'msg err'; result.innerHTML = ''; return; }
+  msg.textContent = ''; msg.className = 'msg';
+  try {
+    const r = await api('/api/query?orderNo=' + encodeURIComponent(orderNo));
+    renderQueryResult(r);
+  } catch (e) { msg.textContent = e.message; msg.className = 'msg err'; result.innerHTML = ''; }
+}
+function renderQueryResult(r) {
+  const showMoney = isOwner();
+  const statusText = r.status === 'CONFIRMED' ? '<span class="ok">正常</span>' : '<span class="muted">已撤回/作废</span>';
+  let html = `<table style="margin-top:12px"><tbody>` +
+    `<tr><td style="width:120px;color:#888">单号</td><td>${r.orderNo}</td></tr>` +
+    `<tr><td style="color:#888">类型</td><td>${r.type}（${r.direction}）</td></tr>` +
+    `<tr><td style="color:#888">时间</td><td>${r.time.slice(0,16).replace('T',' ')}</td></tr>` +
+    `<tr><td style="color:#888">状态</td><td>${statusText}</td></tr>` +
+    (r.partner ? `<tr><td style="color:#888">${r.type === '进货单' ? '供应商' : '同行'}</td><td>${r.partner}</td></tr>` : '') +
+    (showMoney && r.total != null ? `<tr><td style="color:#888">金额(¥)</td><td>${Number(r.total).toFixed(2)}</td></tr>` : '') +
+    (showMoney && r.profit != null ? `<tr><td style="color:#888">毛利(¥)</td><td>${Number(r.profit).toFixed(2)}</td></tr>` : '') +
+    `</tbody></table>`;
+  const head = ['品牌', '规格', '数量'];
+  if (showMoney) head.push('单价(¥)', '金额(¥)');
+  html += `<h3 style="margin:16px 0 8px">明细</h3><table><thead><tr>` + head.map(h => `<th>${h}</th>`).join('') + `</tr></thead><tbody>` +
+    r.items.map(it => {
+      const price = it.unit_price != null ? it.unit_price : it.unit_cost;
+      const cells = [it.brand || '', specShort(it.spec || it.tire_sku, it.variant), it.quantity];
+      if (showMoney) cells.push(price != null ? Number(price).toFixed(2) : '', price != null ? Number(price * it.quantity).toFixed(2) : '');
+      return `<tr>` + cells.map(c => `<td>${c}</td>`).join('') + `</tr>`;
+    }).join('') + '</tbody></table>';
+  document.getElementById('queryResult').innerHTML = html;
+}
+
+// ---------- 导出 ----------
+function downloadCSV(filename, rows) {
+  const content = '\uFEFF' + rows.map(r => r.map(c => {
+    const s = String(c == null ? '' : c);
+    if (s.includes(',') || s.includes('"') || s.includes('\n')) return '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }).join(',')).join('\n');
+  const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+async function exportStock() {
+  const [tires, stock] = await Promise.all([api('/api/tires'), api('/api/stock')]);
+  stock.sort((a, b) => (a.brand || '').localeCompare(b.brand || '', 'zh'));
+  const rows = [['品牌', '规格-备注', '花纹', '库存', '预警线', '成本(元)', '售价(元)']];
+  for (const s of stock) {
+    const t = tires.find(x => x.sku === s.tire_sku);
+    rows.push([s.brand, specShort(s.spec, s.variant), s.series || '', s.quantity, s.min_stock, t ? t.cost_price : '', t ? t.sale_price : '']);
+  }
+  downloadCSV('库存清单.csv', rows);
+}
+
+async function exportSales() {
+  const data = await api('/api/export/sales');
+  const rows = [['销售单号', '时间', '品牌', '规格-备注', '数量', '单价(元)', '金额(元)', '毛利(元)']];
+  for (const r of data) {
+    rows.push([r.order_no, "'" + r.sale_time.slice(0, 16).replace('T', ' '), r.brand || '', specShort(r.spec, r.variant), r.quantity, r.unit_price, (r.unit_price * r.quantity).toFixed(2), r.gross_profit]);
+  }
+  downloadCSV('销售记录.csv', rows);
+}
+
+async function exportPurchases() {
+  const data = await api('/api/export/purchases');
+  const rows = [['进货单号', '日期', '品牌', '规格-备注', '数量', '进价(元)', '金额(元)']];
+  for (const r of data) {
+    rows.push([r.order_no, "'" + r.order_date.slice(0, 10), r.brand || '', specShort(r.spec, r.variant), r.quantity, r.unit_cost, (r.unit_cost * r.quantity).toFixed(2)]);
+  }
+  downloadCSV('进货记录.csv', rows);
+}
+
+async function exportPartners() {
+  const partners = await api('/api/partners');
+  const rows = [['同行', '电话', '累计调货(元)', '已还(元)', '欠款(元)']];
+  for (const p of partners) {
+    rows.push([p.name, p.phone || '', p.owed.toFixed(2), p.paid.toFixed(2), p.balance.toFixed(2)]);
+  }
+  downloadCSV('同行欠款对账.csv', rows);
+}
+
+let EDIT_PARTNER_ID = null;
+function openPartnerEdit(id) {
+  const p = PARTNERS.find(x => x.id === id);
+  if (!p) return;
+  EDIT_PARTNER_ID = id;
+  document.getElementById('epName').value = p.name || '';
+  document.getElementById('epPhone').value = p.phone || '';
+  document.getElementById('partnerModal').style.display = 'flex';
+}
+function closePartnerEdit() { document.getElementById('partnerModal').style.display = 'none'; }
+async function savePartnerEdit() {
+  const name = document.getElementById('epName').value.trim();
+  const phone = document.getElementById('epPhone').value.trim();
+  if (!name) { alert('同行名称必填'); return; }
+  try {
+    await api('/api/partners/' + EDIT_PARTNER_ID, { method: 'PUT', body: JSON.stringify({ name, phone }) });
+    closePartnerEdit(); renderPartner();
+  } catch (e) { alert(e.message); }
+}
+async function deletePartner(id) {
+  const p = PARTNERS.find(x => x.id === id);
+  const name = p ? p.name : '';
+  if (!confirm('确定删除同行「' + name + '」？其名下所有调货、还款记录将一起删除，且无法恢复！')) return;
+  try {
+    await api('/api/partners/' + id, { method: 'DELETE' });
+    renderPartner();
+  } catch (e) { alert(e.message); }
+}
+
+async function exportPartnerStatement(partnerId) {
+  const r = await api('/api/export/partner-statement?partnerId=' + partnerId);
+  const rows = [];
+  rows.push(['同行对账单']);
+  rows.push(['同行', r.partner.name, '电话', r.partner.phone || '']);
+  rows.push([]);
+  rows.push(['单号', '出库时间', '轮胎型号', '数量', '单价(元)', '金额(元)']);
+  for (const it of r.rows) {
+    rows.push([it.order_no, "'" + it.transfer_time.slice(0, 16).replace('T', ' '), `${it.brand || ''} ${specShort(it.spec, it.variant)}`, it.quantity, it.unit_price, (it.unit_price * it.quantity).toFixed(2)]);
+  }
+  rows.push([]);
+  rows.push(['', '', '累计调货(元)', '', '', r.owed.toFixed(2)]);
+  rows.push(['', '', '已还(元)', '', '', r.paid.toFixed(2)]);
+  rows.push(['', '', '欠款尾款(元)', '', '', r.balance.toFixed(2)]);
+  downloadCSV(r.partner.name + '-对账单.csv', rows);
+}
+
+// ---------- 启动 ----------
+(async function init() {
+  if (TOKEN) {
+    try { USER = await api('/api/me'); enterApp(); }
+    catch (e) { TOKEN = ''; localStorage.removeItem('token'); }
+  }
+})();
+
+// 注册 Service Worker（PWA）
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js'));
+}
+</script>
+</body>
+</html>
