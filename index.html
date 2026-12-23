@@ -324,22 +324,341 @@
   </div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
+const SB_URL = 'https://ewmxjqqjghwxffhnenxb.supabase.co';
+const SB_KEY = 'sb_publishable_68TO36zOma5sCtBTwWTt3w_ZuDVvMXN';
+const sb = supabase.createClient(SB_URL, SB_KEY);
+
 let TOKEN = localStorage.getItem('token') || '';
 let USER = null;
+try { USER = JSON.parse(localStorage.getItem('user') || 'null'); } catch (e) { USER = null; }
 let TIRES = [];
 let PARTNERS = [];
 
-function api(path, opts) {
+async function api(path, opts) {
   opts = opts || {};
-  opts.headers = Object.assign({}, opts.headers || {});
-  if (TOKEN) opts.headers['Authorization'] = 'Bearer ' + TOKEN;
-  if (opts.body) { opts.headers['Content-Type'] = 'application/json'; }
-  return fetch(path, opts).then(async r => {
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.error || ('请求失败 ' + r.status));
-    return d;
-  });
+  const method = (opts.method || 'GET').toUpperCase();
+  let body = {};
+  try { body = opts.body ? JSON.parse(opts.body) : {}; } catch (e) {}
+  const clean = path.split('?')[0];
+  const params = new URLSearchParams(path.split('?')[1] || '');
+  const seg = clean.split('/').filter(Boolean); // ['api', ...]
+
+  // ---- 登录 / 会话 ----
+  if (clean === '/api/login') {
+    const { data, error } = await sb.rpc('login', { p_username: body.username, p_password: body.password });
+    if (error) throw new Error(error.message);
+    if (data && data.error) throw new Error(data.error);
+    return { token: 'sb-token', user: data };
+  }
+  if (clean === '/api/me') return USER;
+  if (clean === '/api/logout') return { ok: true };
+
+  // ---- 轮胎列表 ----
+  if (clean === '/api/tires' && method === 'GET') {
+    const [t, s] = await Promise.all([sb.from('tires').select('*'), sb.from('stock').select('*')]);
+    if (t.error) throw new Error(t.error.message);
+    if (s.error) throw new Error(s.error.message);
+    const stockMap = {};
+    (s.data || []).forEach(x => { stockMap[x.tire_sku] = x.quantity; });
+    const rows = (t.data || []).map(x => ({ ...x, stock_qty: stockMap[x.sku] || 0 }));
+    if (USER && USER.role !== 'OWNER') rows.forEach(r => { r.cost_price = null; });
+    return rows;
+  }
+
+  // ---- 新增轮胎 ----
+  if (clean === '/api/tires' && method === 'POST') {
+    const { data, error } = await sb.from('tires').insert({
+      sku: body.sku, brand: body.brand, brand_code: body.brand_code, series: body.series || '',
+      spec: body.spec, variant: body.variant, prod_year: body.prod_year,
+      cost_price: body.cost_price || 0, sale_price: body.sale_price || 0, remark: body.remark || ''
+    }).select();
+    if (error) throw new Error(error.message);
+    await sb.from('stock').insert({ tire_sku: body.sku, quantity: 0, min_stock: 2 });
+    return { ok: true, sku: body.sku };
+  }
+
+  // ---- 编辑 / 停用 / 归档 / 删除 轮胎 ----
+  if (seg[1] === 'tires' && seg[2]) {
+    const sku = decodeURIComponent(seg[2]);
+    if (method === 'PUT') {
+      const { error } = await sb.from('tires').update(body).eq('sku', sku);
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    }
+    if (method === 'DELETE') {
+      await sb.from('stock').delete().eq('tire_sku', sku);
+      const { error } = await sb.from('tires').delete().eq('sku', sku);
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    }
+    if (seg[3] === 'toggle') {
+      const { data, error } = await sb.from('tires').select('is_active').eq('sku', sku).single();
+      if (error) throw new Error(error.message);
+      const next = data.is_active ? false : true;
+      await sb.from('tires').update({ is_active: next }).eq('sku', sku);
+      return { ok: true, is_active: next };
+    }
+    if (seg[3] === 'archive') {
+      const { data, error } = await sb.from('tires').select('archived').eq('sku', sku).single();
+      if (error) throw new Error(error.message);
+      const next = data.archived ? false : true;
+      await sb.from('tires').update({ archived: next }).eq('sku', sku);
+      return { ok: true, archived: next };
+    }
+  }
+
+  // ---- 库存 ----
+  if (clean === '/api/stock') {
+    const [t, s] = await Promise.all([sb.from('tires').select('*'), sb.from('stock').select('*')]);
+    if (t.error) throw new Error(t.error.message);
+    if (s.error) throw new Error(s.error.message);
+    const tireMap = {};
+    (t.data || []).forEach(x => { tireMap[x.sku] = x; });
+    return (s.data || []).map(st => {
+      const tire = tireMap[st.tire_sku];
+      if (!tire || !tire.is_active || tire.archived) return null;
+      return { tire_sku: st.tire_sku, quantity: st.quantity, min_stock: st.min_stock, updated_at: st.updated_at, brand: tire.brand, series: tire.series, spec: tire.spec, variant: tire.variant };
+    }).filter(Boolean);
+  }
+
+  // ---- 看板统计 ----
+  if (clean === '/api/report/summary') {
+    const [t, s] = await Promise.all([sb.from('tires').select('*'), sb.from('stock').select('*')]);
+    if (t.error) throw new Error(t.error.message);
+    if (s.error) throw new Error(s.error.message);
+    const tireMap = {};
+    (t.data || []).forEach(x => { tireMap[x.sku] = x; });
+    const activeTires = (t.data || []).filter(x => x.is_active && !x.archived);
+    const stockRows = (s.data || []).filter(st => { const tire = tireMap[st.tire_sku]; return tire && tire.is_active && !tire.archived; });
+    const r = {
+      tireCount: activeTires.length,
+      stockCount: stockRows.reduce((a, x) => a + Number(x.quantity), 0),
+      lowCount: stockRows.filter(x => Number(x.quantity) <= Number(x.min_stock)).length
+    };
+    if (USER && USER.role === 'OWNER') {
+      const so = await sb.from('sale_orders').select('gross_profit').eq('status', 'CONFIRMED');
+      r.totalProfit = (so.data || []).reduce((a, x) => a + Number(x.gross_profit || 0), 0);
+    }
+    return r;
+  }
+
+  // ---- 畅销排行 ----
+  if (clean === '/api/report/sales-rank') {
+    const [items, orders, tires] = await Promise.all([
+      sb.from('sale_order_items').select('*'),
+      sb.from('sale_orders').select('id, sale_time').eq('status', 'CONFIRMED'),
+      sb.from('tires').select('*')
+    ]);
+    if (items.error) throw new Error(items.error.message);
+    if (orders.error) throw new Error(orders.error.message);
+    if (tires.error) throw new Error(tires.error.message);
+    const orderMap = {}; (orders.data || []).forEach(o => { orderMap[o.id] = o; });
+    const tireMap = {}; (tires.data || []).forEach(t => { tireMap[t.sku] = t; });
+    const agg = {};
+    (items.data || []).forEach(it => {
+      const o = orderMap[it.order_id];
+      if (!o) return;
+      const t = tireMap[it.tire_sku];
+      if (!agg[it.tire_sku]) agg[it.tire_sku] = { sku: it.tire_sku, brand: t ? t.brand : '', spec: t ? t.spec : '', soldQty: 0, revenue: 0, cost: 0 };
+      agg[it.tire_sku].soldQty += Number(it.quantity);
+      agg[it.tire_sku].revenue += Number(it.quantity) * Number(it.unit_price);
+      agg[it.tire_sku].cost += Number(it.quantity) * Number(it.unit_cost);
+    });
+    const rows = Object.values(agg).sort((a, b) => b.soldQty - a.soldQty);
+    rows.forEach((r, i) => { r.rank = i + 1; r.grossProfit = r.revenue - r.cost; });
+    return rows;
+  }
+
+  // ---- 同行 ----
+  if (clean === '/api/partners' && method === 'GET') {
+    const [p, t, st] = await Promise.all([
+      sb.from('partners').select('*'),
+      sb.from('transfer_orders').select('partner_id, total_amount').eq('status', 'CONFIRMED'),
+      sb.from('settlements').select('partner_id, amount')
+    ]);
+    if (p.error) throw new Error(p.error.message);
+    const owed = {}, paid = {};
+    (t.data || []).forEach(x => { owed[x.partner_id] = (owed[x.partner_id] || 0) + Number(x.total_amount); });
+    (st.data || []).forEach(x => { paid[x.partner_id] = (paid[x.partner_id] || 0) + Number(x.amount); });
+    return (p.data || []).map(x => { const o = owed[x.id] || 0, pa = paid[x.id] || 0; return { ...x, owed: o, paid: pa, balance: o - pa }; });
+  }
+  if (clean === '/api/partners' && method === 'POST') {
+    const { error } = await sb.from('partners').insert({ name: body.name, phone: body.phone || '', contact: body.contact || '', remark: body.remark || '' });
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  }
+  if (seg[1] === 'partners' && seg[2]) {
+    const id = parseInt(seg[2], 10);
+    if (method === 'PUT') {
+      const { error } = await sb.from('partners').update({ name: body.name, phone: body.phone || '' }).eq('id', id);
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    }
+    if (method === 'DELETE') {
+      const { error } = await sb.from('partners').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    }
+  }
+
+  // ---- 供应商 ----------------
+  if (clean === '/api/suppliers' && method === 'GET') {
+    const { data, error } = await sb.from('suppliers').select('*');
+    if (error) throw new Error(error.message);
+    return data || [];
+  }
+
+  // ---- 进货 ----------------
+  if (clean === '/api/purchases' && method === 'GET') {
+    let q = sb.from('purchase_orders').select('*').order('id', { ascending: false }).limit(500);
+    const month = params.get('month');
+    if (month) {
+      const [y, m] = month.split('-').map(Number);
+      const next = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
+      q = q.gte('order_date', `${month}-01`).lt('order_date', next);
+    }
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    if (USER && USER.role !== 'OWNER') (data || []).forEach(r => { r.total_cost = null; });
+    return data || [];
+  }
+  if (clean === '/api/purchases' && method === 'POST') {
+    const { data, error } = await sb.rpc('create_purchase', { p_supplier_name: body.supplier_name || '', p_items: body.items });
+    if (error) throw new Error(error.message);
+    return data;
+  }
+  if (seg[1] === 'purchases' && seg[3] === 'void' && method === 'POST') {
+    const { data, error } = await sb.from('purchase_orders').select('order_no').eq('id', parseInt(seg[2], 10)).single();
+    if (error) throw new Error(error.message);
+    const r = await sb.rpc('void_purchase', { p_order_no: data.order_no });
+    if (r.error) throw new Error(r.error.message);
+    return r.data;
+  }
+
+  // ---- 销售 ----------------
+  if (clean === '/api/sales' && method === 'GET') {
+    let q = sb.from('sale_orders').select('*').order('id', { ascending: false }).limit(500);
+    const month = params.get('month');
+    if (month) {
+      const [y, m] = month.split('-').map(Number);
+      const next = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
+      q = q.gte('sale_time', `${month}-01`).lt('sale_time', next);
+    }
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    if (USER && USER.role !== 'OWNER') (data || []).forEach(r => { r.total_amount = null; r.total_cost = null; r.gross_profit = null; });
+    return data || [];
+  }
+  if (clean === '/api/sales' && method === 'POST') {
+    const { data, error } = await sb.rpc('create_sale', { p_items: body.items });
+    if (error) throw new Error(error.message);
+    return data;
+  }
+  if (seg[1] === 'sales' && seg[3] === 'void' && method === 'POST') {
+    const { data, error } = await sb.from('sale_orders').select('order_no').eq('id', parseInt(seg[2], 10)).single();
+    if (error) throw new Error(error.message);
+    const r = await sb.rpc('void_sale', { p_order_no: data.order_no });
+    if (r.error) throw new Error(r.error.message);
+    return r.data;
+  }
+
+  // ---- 调货 ----------------
+  if (clean === '/api/transfers' && method === 'GET') {
+    let q = sb.from('transfer_orders').select('*').order('id', { ascending: false }).limit(500);
+    const month = params.get('month');
+    if (month) {
+      const [y, m] = month.split('-').map(Number);
+      const next = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
+      q = q.gte('transfer_time', `${month}-01`).lt('transfer_time', next);
+    }
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    const ps = await sb.from('partners').select('id, name');
+    const pm = {}; (ps.data || []).forEach(p => { pm[p.id] = p.name; });
+    return (data || []).map(r => ({ ...r, partner_name: pm[r.partner_id] || '' }));
+  }
+  if (clean === '/api/transfers' && method === 'POST') {
+    const { data, error } = await sb.rpc('create_transfer', { p_partner_id: body.partner_id, p_items: body.items });
+    if (error) throw new Error(error.message);
+    return data;
+  }
+  if (seg[1] === 'transfers' && seg[3] === 'void' && method === 'POST') {
+    const { data, error } = await sb.from('transfer_orders').select('order_no').eq('id', parseInt(seg[2], 10)).single();
+    if (error) throw new Error(error.message);
+    const r = await sb.rpc('void_transfer', { p_order_no: data.order_no });
+    if (r.error) throw new Error(r.error.message);
+    return r.data;
+  }
+
+  // ---- 还款 ----------------
+  if (clean === '/api/settlements' && method === 'POST') {
+    const { data, error } = await sb.rpc('settle', { p_partner_id: body.partner_id, p_amount: body.amount });
+    if (error) throw new Error(error.message);
+    return data;
+  }
+
+  // ---- 查询 ----------------
+  if (clean === '/api/query') {
+    const { data, error } = await sb.rpc('query_order', { p_order_no: params.get('orderNo') || '' });
+    if (error) throw new Error(error.message);
+    if (data && data.error) throw new Error(data.error);
+    if (USER && USER.role !== 'OWNER') {
+      data.total = null; data.profit = null;
+      (data.items || []).forEach(it => { it.unit_price = null; it.unit_cost = null; });
+    }
+    return data;
+  }
+
+  // ---- 导出 ----------------
+  if (clean === '/api/export/sales') {
+    const [items, orders, tires] = await Promise.all([
+      sb.from('sale_order_items').select('*'),
+      sb.from('sale_orders').select('id, order_no, sale_time, gross_profit').eq('status', 'CONFIRMED'),
+      sb.from('tires').select('*')
+    ]);
+    const om = {}; (orders.data || []).forEach(o => { om[o.id] = o; });
+    const tm = {}; (tires.data || []).forEach(t => { tm[t.sku] = t; });
+    return (items.data || []).map(it => {
+      const o = om[it.order_id], t = tm[it.tire_sku];
+      return { order_no: o ? o.order_no : '', sale_time: o ? o.sale_time : '', gross_profit: o ? o.gross_profit : 0, quantity: it.quantity, unit_price: it.unit_price, brand: t ? t.brand : '', spec: t ? t.spec : '', variant: t ? t.variant : '' };
+    });
+  }
+  if (clean === '/api/export/purchases') {
+    const [items, orders, tires] = await Promise.all([
+      sb.from('purchase_order_items').select('*'),
+      sb.from('purchase_orders').select('id, order_no, order_date').eq('status', 'CONFIRMED'),
+      sb.from('tires').select('*')
+    ]);
+    const om = {}; (orders.data || []).forEach(o => { om[o.id] = o; });
+    const tm = {}; (tires.data || []).forEach(t => { tm[t.sku] = t; });
+    return (items.data || []).map(it => {
+      const o = om[it.order_id], t = tm[it.tire_sku];
+      return { order_no: o ? o.order_no : '', order_date: o ? o.order_date : '', quantity: it.quantity, unit_cost: it.unit_cost, brand: t ? t.brand : '', spec: t ? t.spec : '', variant: t ? t.variant : '' };
+    });
+  }
+  if (clean === '/api/export/partner-statement') {
+    const pid = parseInt(params.get('partnerId'), 10);
+    const [items, orders, tires] = await Promise.all([
+      sb.from('transfer_order_items').select('*'),
+      sb.from('transfer_orders').select('id, order_no, transfer_time, partner_id').eq('partner_id', pid).eq('status', 'CONFIRMED'),
+      sb.from('tires').select('*')
+    ]);
+    const om = {}; (orders.data || []).forEach(o => { om[o.id] = o; });
+    const tm = {}; (tires.data || []).forEach(t => { tm[t.sku] = t; });
+    const rows = (items.data || []).filter(it => om[it.order_id]).map(it => {
+      const o = om[it.order_id], t = tm[it.tire_sku];
+      return { order_no: o.order_no, transfer_time: o.transfer_time, quantity: it.quantity, unit_price: it.unit_price, brand: t ? t.brand : '', spec: t ? t.spec : '', variant: t ? t.variant : '' };
+    });
+    const owed = rows.reduce((a, r) => a + Number(r.quantity) * Number(r.unit_price), 0);
+    const st = await sb.from('settlements').select('amount').eq('partner_id', pid);
+    const paid = (st.data || []).reduce((a, x) => a + Number(x.amount), 0);
+    const pr = await sb.from('partners').select('*').eq('id', pid).single();
+    return { partner: pr.data, rows, owed, paid, balance: owed - paid };
+  }
+
+  throw new Error('未实现的接口：' + clean);
 }
 
 // ---------- 登录 ----------
@@ -351,6 +670,7 @@ async function doLogin() {
     const d = await api('/api/login', { method: 'POST', body: JSON.stringify({ username: u, password: p }) });
     TOKEN = d.token; USER = d.user;
     localStorage.setItem('token', TOKEN);
+    localStorage.setItem('user', JSON.stringify(d.user));
     enterApp();
   } catch (e) {
     document.getElementById('loginError').textContent = e.message;
@@ -359,7 +679,7 @@ async function doLogin() {
 
 function logout() {
   api('/api/logout', { method: 'POST' }).catch(() => {});
-  TOKEN = ''; USER = null; localStorage.removeItem('token');
+  TOKEN = ''; USER = null; localStorage.removeItem('token'); localStorage.removeItem('user');
   document.getElementById('appView').classList.add('hidden');
   document.getElementById('loginView').classList.remove('hidden');
 }
@@ -991,10 +1311,7 @@ async function exportPartnerStatement(partnerId) {
 
 // ---------- 启动 ----------
 (async function init() {
-  if (TOKEN) {
-    try { USER = await api('/api/me'); enterApp(); }
-    catch (e) { TOKEN = ''; localStorage.removeItem('token'); }
-  }
+  if (USER) { enterApp(); }
 })();
 
 // 注册 Service Worker（PWA）
