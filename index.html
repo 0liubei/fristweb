@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#2563eb">
-<link rel="manifest" href="/manifest.json">
-<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <title>轮胎仓库进销存系统</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -101,16 +101,16 @@
 <div id="loginView">
   <h1>🛞 轮胎仓库进销存系统</h1>
   <div class="sub">局域网 · 老板 / 员工登录</div>
-  <label>账号</label>
-  <input id="loginUser" placeholder="请输入账号" value="admin">
+  <label>邮箱</label>
+  <input id="loginUser" placeholder="请输入邮箱" value="admin@tire.com">
   <label>密码</label>
   <input id="loginPass" type="password" placeholder="请输入密码" value="123456">
   <button class="btn" onclick="doLogin()">登 录</button>
   <div id="loginError"></div>
   <div class="demo-tip">
-    演示账号：<br>
-    老板：<b>admin</b> / 123456<br>
-    员工：<b>staff1</b> / 123456（还有 staff2）
+    演示账号（密码都是 123456）：<br>
+    老板：<b>admin@tire.com</b><br>
+    员工：<b>staff1@tire.com</b>、<b>staff2@tire.com</b>
   </div>
 </div>
 
@@ -667,10 +667,14 @@ async function doLogin() {
   const p = document.getElementById('loginPass').value;
   document.getElementById('loginError').textContent = '';
   try {
-    const d = await api('/api/login', { method: 'POST', body: JSON.stringify({ username: u, password: p }) });
-    TOKEN = d.token; USER = d.user;
+    const { data, error } = await sb.auth.signInWithPassword({ email: u, password: p });
+    if (error) throw new Error(error.message);
+    const { data: ud } = await sb.auth.getUser();
+    const meta = (ud && ud.user && ud.user.user_metadata) || {};
+    USER = { id: ud.user.id, email: ud.user.email, real_name: meta.real_name || ud.user.email, role: meta.role || 'STAFF' };
+    TOKEN = 'auth';
     localStorage.setItem('token', TOKEN);
-    localStorage.setItem('user', JSON.stringify(d.user));
+    localStorage.setItem('user', JSON.stringify(USER));
     enterApp();
   } catch (e) {
     document.getElementById('loginError').textContent = e.message;
@@ -678,7 +682,7 @@ async function doLogin() {
 }
 
 function logout() {
-  api('/api/logout', { method: 'POST' }).catch(() => {});
+  sb.auth.signOut().catch(() => {});
   TOKEN = ''; USER = null; localStorage.removeItem('token'); localStorage.removeItem('user');
   document.getElementById('appView').classList.add('hidden');
   document.getElementById('loginView').classList.remove('hidden');
@@ -1316,7 +1320,7 @@ async function exportPartnerStatement(partnerId) {
 
 // 注册 Service Worker（PWA）
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js'));
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
 }
 </script>
 </body>
