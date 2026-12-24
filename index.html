@@ -100,7 +100,7 @@
 <!-- 登录 -->
 <div id="loginView">
   <h1>🛞 轮胎仓库进销存系统</h1>
-  <div class="sub">局域网 · 老板 / 员工登录</div>
+  <div class="sub"> 老板 / 员工登录</div>
   <label>邮箱</label>
   <input id="loginUser" placeholder="请输入邮箱" value="boss1@tire.com">
   <label>密码</label>
@@ -781,7 +781,7 @@ async function renderStockSales() {
     const rows = await api('/api/sales');
     const info = pageSlice(rows, 'stockSales');
     document.getElementById('stockSalesList').innerHTML = rows.length ? `<table><thead><tr><th>单号</th><th>时间</th>${isOwner() ? '<th>金额</th>' : ''}<th>状态</th><th>操作</th></tr></thead><tbody>` +
-      info.data.map(r => `<tr><td>${r.order_no}</td><td>${r.sale_time.slice(0,16).replace('T',' ')}</td>${isOwner() ? `<td>¥${r.total_amount.toFixed(2)}</td>` : ''}<td>${r.status === 'CONFIRMED' ? '<span class="ok">正常</span>' : '<span class="muted">已撤回</span>'}</td><td>${r.status === 'CONFIRMED' ? `<button class="btn small danger" onclick="voidSale(${r.id})">撤回</button>` : ''}</td></tr>`).join('') + '</tbody></table>' + pagerHtml(info, 'stockSales') : '<div class="muted">暂无销售记录</div>';
+      info.data.map(r => `<tr><td>${r.order_no}</td><td>${fmtTime(r.sale_time)}</td>${isOwner() ? `<td>¥${r.total_amount.toFixed(2)}</td>` : ''}<td>${r.status === 'CONFIRMED' ? '<span class="ok">正常</span>' : '<span class="muted">已撤回</span>'}</td><td>${r.status === 'CONFIRMED' ? `<button class="btn small danger" onclick="voidSale(${r.id})">撤回</button>` : ''}</td></tr>`).join('') + '</tbody></table>' + pagerHtml(info, 'stockSales') : '<div class="muted">暂无销售记录</div>';
   } catch (e) { document.getElementById('stockSalesList').innerHTML = '<div class="muted">' + e.message + '</div>'; }
 }
 
@@ -827,6 +827,22 @@ function brandTier(brand) {
   if (high.includes(brand)) return '高档';
   if (low.includes(brand)) return '低档';
   return '中档';
+}
+
+// ---------- 时间格式化（数据库存的是 UTC，转成浏览器本地时区显示）----------
+function fmtTime(s) {
+  if (!s) return '';
+  const d = new Date(s);
+  if (isNaN(d)) return String(s).slice(0, 16).replace('T', ' ');
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function fmtDate(s) {
+  if (!s) return '';
+  const d = new Date(s);
+  if (isNaN(d)) return String(s).slice(0, 10);
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
 // ---------- 分页 ----------
@@ -902,8 +918,12 @@ async function renderTires() {
 
 async function addTire() {
   const g = id => document.getElementById(id).value.trim();
-  const body = { brand: g('ntBrand'), brand_code: g('ntBrandCode'), spec: g('ntSpec'), variant: g('ntVariant'), prod_year: g('ntProdYear'), cost_price: parseFloat(g('ntCost')) || 0, sale_price: parseFloat(g('ntPrice')) || 0 };
-  if (!body.brand || !body.brand_code || !body.spec) { alert('品牌、品牌拼音码、规格必填'); return; }
+  const brand = g('ntBrand'), brand_code = g('ntBrandCode'), spec = g('ntSpec'), variant = g('ntVariant'), prod_year = g('ntProdYear');
+  const cost_price = parseFloat(g('ntCost')) || 0, sale_price = parseFloat(g('ntPrice')) || 0;
+  if (!brand || !brand_code || !spec) { alert('品牌、品牌拼音码、规格必填'); return; }
+  if (!prod_year) { alert('出厂年份必填（如 26）'); return; }
+  const sku = `${brand_code}-${spec.replace(/\s+/g, '-')}-${variant}-${prod_year}`;
+  const body = { sku, brand, brand_code, spec, variant, prod_year, cost_price, sale_price };
   try { const r = await api('/api/tires', { method: 'POST', body: JSON.stringify(body) }); alert('新增成功，SKU：' + r.sku); renderTires(); }
   catch (e) { alert(e.message); }
 }
@@ -958,7 +978,7 @@ async function renderPurchase() {
     const rows = await api('/api/purchases' + (month ? '?month=' + month : ''));
     const info = pageSlice(rows, 'purchase');
     document.getElementById('pList').innerHTML = rows.length ? `<table><thead><tr><th>单号</th><th>日期</th>${isOwner() ? '<th>总成本</th>' : ''}<th>状态</th><th>操作</th></tr></thead><tbody>` +
-      info.data.map(r => `<tr><td>${r.order_no}</td><td>${r.order_date.slice(0,10)}</td>${isOwner() ? `<td>¥${r.total_cost.toFixed(2)}</td>` : ''}<td>${r.status === 'CONFIRMED' ? '<span class="ok">正常</span>' : '<span class="muted">已作废</span>'}</td><td>${r.status === 'CONFIRMED' ? `<button class="btn small danger" onclick="voidPurchase(${r.id})">作废</button>` : ''}</td></tr>`).join('') + '</tbody></table>' + pagerHtml(info, 'purchase') : '<div class="muted">暂无进货单</div>';
+      info.data.map(r => `<tr><td>${r.order_no}</td><td>${fmtDate(r.order_date)}</td>${isOwner() ? `<td>¥${r.total_cost.toFixed(2)}</td>` : ''}<td>${r.status === 'CONFIRMED' ? '<span class="ok">正常</span>' : '<span class="muted">已作废</span>'}</td><td>${r.status === 'CONFIRMED' ? `<button class="btn small danger" onclick="voidPurchase(${r.id})">作废</button>` : ''}</td></tr>`).join('') + '</tbody></table>' + pagerHtml(info, 'purchase') : '<div class="muted">暂无进货单</div>';
   } catch (e) { document.getElementById('pList').innerHTML = '<div class="muted">' + e.message + '</div>'; }
 }
 
@@ -1008,7 +1028,7 @@ async function renderSale() {
     const rows = await api('/api/sales' + (month ? '?month=' + month : ''));
     const info = pageSlice(rows, 'sale');
     document.getElementById('sList').innerHTML = rows.length ? `<table><thead><tr><th>单号</th><th>时间</th>${isOwner() ? '<th>金额</th><th>毛利</th>' : ''}<th>状态</th><th>操作</th></tr></thead><tbody>` +
-      info.data.map(r => `<tr><td>${r.order_no}</td><td>${r.sale_time.slice(0,16).replace('T',' ')}</td>${isOwner() ? `<td>¥${r.total_amount.toFixed(2)}</td><td>¥${r.gross_profit.toFixed(2)}</td>` : ''}<td>${r.status === 'CONFIRMED' ? '<span class="ok">正常</span>' : '<span class="muted">已撤回</span>'}</td><td>${r.status === 'CONFIRMED' ? `<button class="btn small danger" onclick="voidSale(${r.id})">撤回</button>` : ''}</td></tr>`).join('') + '</tbody></table>' + pagerHtml(info, 'sale') : '<div class="muted">暂无销售单</div>';
+      info.data.map(r => `<tr><td>${r.order_no}</td><td>${fmtTime(r.sale_time)}</td>${isOwner() ? `<td>¥${r.total_amount.toFixed(2)}</td><td>¥${r.gross_profit.toFixed(2)}</td>` : ''}<td>${r.status === 'CONFIRMED' ? '<span class="ok">正常</span>' : '<span class="muted">已撤回</span>'}</td><td>${r.status === 'CONFIRMED' ? `<button class="btn small danger" onclick="voidSale(${r.id})">撤回</button>` : ''}</td></tr>`).join('') + '</tbody></table>' + pagerHtml(info, 'sale') : '<div class="muted">暂无销售单</div>';
   } catch (e) { document.getElementById('sList').innerHTML = '<div class="muted">' + e.message + '</div>'; }
 }
 
@@ -1080,7 +1100,7 @@ async function renderPartner() {
     const month = document.getElementById('tMonth').value;
     const transfers = await api('/api/transfers' + (month ? '?month=' + month : ''));
     document.getElementById('tList').innerHTML = transfers.length ? `<table><thead><tr><th>单号</th><th>时间</th><th>同行</th><th>调货金额</th><th>状态</th><th>操作</th></tr></thead><tbody>` +
-      transfers.map(t => `<tr><td>${t.order_no}</td><td>${t.transfer_time.slice(0,16).replace('T',' ')}</td><td>${t.partner_name || ''}</td><td>¥${t.total_amount.toFixed(2)}</td><td>${t.status === 'CONFIRMED' ? '<span class="ok">正常</span>' : '<span class="muted">已撤回</span>'}</td><td>${t.status === 'CONFIRMED' ? `<button class="btn small danger" onclick="voidTransfer(${t.id})">撤回</button>` : ''}</td></tr>`).join('') + '</tbody></table>' : '<div class="muted">暂无调货记录</div>';
+      transfers.map(t => `<tr><td>${t.order_no}</td><td>${fmtTime(t.transfer_time)}</td><td>${t.partner_name || ''}</td><td>¥${t.total_amount.toFixed(2)}</td><td>${t.status === 'CONFIRMED' ? '<span class="ok">正常</span>' : '<span class="muted">已撤回</span>'}</td><td>${t.status === 'CONFIRMED' ? `<button class="btn small danger" onclick="voidTransfer(${t.id})">撤回</button>` : ''}</td></tr>`).join('') + '</tbody></table>' : '<div class="muted">暂无调货记录</div>';
   } catch (e) { document.getElementById('partnerList').innerHTML = '<div class="muted">' + e.message + '</div>'; }
 }
 
@@ -1191,7 +1211,7 @@ function renderQueryResult(r) {
   let html = `<table style="margin-top:12px"><tbody>` +
     `<tr><td style="width:120px;color:#888">单号</td><td>${r.orderNo}</td></tr>` +
     `<tr><td style="color:#888">类型</td><td>${r.type}（${r.direction}）</td></tr>` +
-    `<tr><td style="color:#888">时间</td><td>${r.time.slice(0,16).replace('T',' ')}</td></tr>` +
+    `<tr><td style="color:#888">时间</td><td>${fmtTime(r.time)}</td></tr>` +
     `<tr><td style="color:#888">状态</td><td>${statusText}</td></tr>` +
     (r.partner ? `<tr><td style="color:#888">${r.type === '进货单' ? '供应商' : '同行'}</td><td>${r.partner}</td></tr>` : '') +
     (showMoney && r.total != null ? `<tr><td style="color:#888">金额(¥)</td><td>${Number(r.total).toFixed(2)}</td></tr>` : '') +
@@ -1239,7 +1259,7 @@ async function exportSales() {
   const data = await api('/api/export/sales');
   const rows = [['销售单号', '时间', '品牌', '规格-备注', '数量', '单价(元)', '金额(元)', '毛利(元)']];
   for (const r of data) {
-    rows.push([r.order_no, "'" + r.sale_time.slice(0, 16).replace('T', ' '), r.brand || '', specShort(r.spec, r.variant), r.quantity, r.unit_price, (r.unit_price * r.quantity).toFixed(2), r.gross_profit]);
+    rows.push([r.order_no, "'" + fmtTime(r.sale_time), r.brand || '', specShort(r.spec, r.variant), r.quantity, r.unit_price, (r.unit_price * r.quantity).toFixed(2), r.gross_profit]);
   }
   downloadCSV('销售记录.csv', rows);
 }
@@ -1248,7 +1268,7 @@ async function exportPurchases() {
   const data = await api('/api/export/purchases');
   const rows = [['进货单号', '日期', '品牌', '规格-备注', '数量', '进价(元)', '金额(元)']];
   for (const r of data) {
-    rows.push([r.order_no, "'" + r.order_date.slice(0, 10), r.brand || '', specShort(r.spec, r.variant), r.quantity, r.unit_cost, (r.unit_cost * r.quantity).toFixed(2)]);
+    rows.push([r.order_no, "'" + fmtDate(r.order_date), r.brand || '', specShort(r.spec, r.variant), r.quantity, r.unit_cost, (r.unit_cost * r.quantity).toFixed(2)]);
   }
   downloadCSV('进货记录.csv', rows);
 }
@@ -1299,7 +1319,7 @@ async function exportPartnerStatement(partnerId) {
   rows.push([]);
   rows.push(['单号', '出库时间', '轮胎型号', '数量', '单价(元)', '金额(元)']);
   for (const it of r.rows) {
-    rows.push([it.order_no, "'" + it.transfer_time.slice(0, 16).replace('T', ' '), `${it.brand || ''} ${specShort(it.spec, it.variant)}`, it.quantity, it.unit_price, (it.unit_price * it.quantity).toFixed(2)]);
+    rows.push([it.order_no, "'" + fmtTime(it.transfer_time), `${it.brand || ''} ${specShort(it.spec, it.variant)}`, it.quantity, it.unit_price, (it.unit_price * it.quantity).toFixed(2)]);
   }
   rows.push([]);
   rows.push(['', '', '累计调货(元)', '', '', r.owed.toFixed(2)]);
